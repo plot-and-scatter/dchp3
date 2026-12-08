@@ -325,6 +325,10 @@ folder named after its version. `/opt/node-current` is a link to the version
 in use, and the start scripts and `deploy.sh` put `/opt/node-current/bin` on
 the `PATH`. No script names a version.
 
+On a server where the link does not exist yet, the scripts use the newest
+version folder under `/opt`, so the order of a deploy and the first run of
+`update-node.sh` does not matter.
+
 To move to a newer release of the same major version:
 
 ```
