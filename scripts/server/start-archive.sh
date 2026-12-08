@@ -5,7 +5,7 @@
 #
 # Run by dchp3-archive@.service with the edition as the instance name.
 set -euo pipefail
-export PATH=/opt/node-v22.23.5-linux-x64/bin:${PATH}
+export PATH=/opt/node-current/bin:${PATH}
 
 edition="${1:-}"
 case "${edition}" in

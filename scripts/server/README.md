@@ -318,6 +318,34 @@ enabled at boot, which is safe precisely because the start script only serves.
 
 `start-staging.sh` runs from the deployed tree, which is fine: it only serves.
 
+## Node.js: /opt/node-current, update-node.sh
+
+Node is the official download from nodejs.org, unpacked under `/opt` in a
+folder named after its version. `/opt/node-current` is a link to the version
+in use, and the start scripts and `deploy.sh` put `/opt/node-current/bin` on
+the `PATH`. No script names a version.
+
+To move to a newer release of the same major version:
+
+```
+sudo dchp3-update-node
+```
+
+It downloads the newest 22.x (or the version given as an argument), compares
+it with the checksum nodejs.org publishes, points the link at it, restarts
+staging, production and the two archives one at a time, and waits for each to
+answer. If one does not, the link goes back to the previous version and the
+sites restarted so far are restarted on it. Last, it offers to delete the
+version folders that no script and no running process uses.
+
+Nothing is rebuilt, so this is for updates within one major version only. A
+new major version is a change to the script's `MAJOR` line and a deploy, on
+staging first.
+
+`install-archive-scripts.sh` copies the script to
+`/usr/local/sbin/dchp3-update-node`; run from anywhere else, it also installs
+itself there.
+
 ## Archive editions: dchp3-archive@.service, start-archive.sh
 
 DCHP-1 and DCHP-2 are served read-only by this code from their own trees,
