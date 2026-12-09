@@ -16,6 +16,7 @@ if [ -f /usr/local/sbin/dchp3-deploy ]; then
 fi
 install -o root -g root -m 700 "${here}/deploy.sh" /usr/local/sbin/dchp3-deploy
 install -o root -g root -m 700 "${here}/start-archive.sh" /usr/local/sbin/dchp3-start-archive.sh
+install -o root -g root -m 700 "${here}/update-node.sh" /usr/local/sbin/dchp3-update-node
 install -o root -g root -m 644 "${here}/dchp3-archive@.service" /etc/systemd/system/dchp3-archive@.service
 
 systemctl daemon-reload
