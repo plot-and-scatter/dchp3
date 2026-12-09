@@ -259,7 +259,7 @@ for site in "${SITES[@]}"; do
   if [ "${now}" = "${TARGET}/bin/node" ]; then
     printf "  %-11s answers, on %s\n" "${site_name}" "${version}"
   else
-    printf "  %-11s answers, but is still running %s\n" "${site_name}" "${now}"
+    printf "  %-11s answers, but is running %s\n" "${site_name}" "${now:-a Node this script could not identify}"
     not_switched+=("${site_name}")
   fi
 done
@@ -293,6 +293,21 @@ in_use() {
   done
   return 1
 }
+
+# A site whose Node could not be read may be running from any of the
+# folders, so in that case none is offered for deletion.
+unreadable=no
+for site in "${SITES[@]}"; do
+  IFS=: read -r _ unit _ <<< "${site}"
+  if [ -z "$(node_of_unit "${unit}")" ]; then
+    unreadable=yes
+  fi
+done
+if [ "${unreadable}" = "yes" ]; then
+  echo "Could not read which Node every site is running, so no old folder is"
+  echo "deleted. ${LINK} -> $(readlink "${LINK}")"
+  exit 1
+fi
 
 to_delete=()
 for dir in "${OPT}"/node-v*-linux-x64; do
