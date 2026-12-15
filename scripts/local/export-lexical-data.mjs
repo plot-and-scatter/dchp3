@@ -1,19 +1,19 @@
-// Export the published lexical data (entries and meanings, no quotations)
-// as CSV for an external researcher. See issue #506.
+// Export the published lexical data (entries, meanings and quotations) as
+// CSV for an external researcher. See issue #506.
 //
 // Usage, from the repository root, with DATABASE_URL set (it reads .env):
 //
 //   node scripts/local/export-lexical-data.mjs <output directory>
 //
-// Writes entries.csv, meanings.csv and README.md into the directory, which
-// is created if needed. Only entries with is_public = 1 and a headword are
-// exported (one public DCHP-1 row has an empty headword and no meanings).
-// Quotation texts are not exported, because the source texts have their
-// own copyright; each meaning gets a quotation count and the year of its
-// earliest quotation instead.
+// Writes entries.csv, meanings.csv, quotations.csv and README.md into the
+// directory, which is created if needed. Only entries with is_public = 1 and
+// a headword are exported (one public DCHP-1 row has an empty headword and
+// no meanings). quotations.csv has the quotation text and the source details
+// that the entry page shows, one row for each quotation of each meaning.
 //
-// The README's copyright and terms section is a placeholder until the
-// editor-in-chief supplies the wording; do not send the export before that.
+// The README's terms of use are the undertaking supplied by the
+// editor-in-chief in December 2026. It names one research project; change
+// it before sending the export to anyone else.
 //
 // Editorial text keeps its inline HTML (<i>, <sub>, <br>, links), since
 // the italics carry meaning; stray HTML comments left by the old editing
@@ -70,11 +70,8 @@ const entries = await prisma.entry.findMany({
       orderBy: { order: "asc" }, // the entry page sorts by this string
       include: {
         usageNotes: { orderBy: { id: "asc" } },
-        citations: {
-          include: {
-            detCitation: { select: { yearpub: true, yearcomp: true } },
-          },
-        },
+        // "citation" is the record the entry page displays
+        citations: { include: { citation: true } },
       },
     },
   },
@@ -130,17 +127,73 @@ const meaningHeader = [
   "earliest_quotation_year",
 ]
 
+const quotationHeader = [
+  "quotation_id",
+  "meaning_id",
+  "entry_id",
+  "headword",
+  "meaning_number",
+  "year",
+  "quotation",
+  "author",
+  "editor",
+  "title",
+  "place",
+  "publisher",
+  "page",
+  "periodical_date",
+  "volume_issue",
+  "year_published",
+  "year_composed",
+  "url",
+  "media",
+  "broadcast",
+  "evidence",
+]
+
 const meaningRows = []
+const quotationRows = []
 for (const e of entries) {
   for (const m of e.meanings) {
-    const years = m.citations
-      .map((c) => (c.detCitation ? citationYear(c.detCitation) : null))
-      .filter((y) => y != null)
+    const meaningNumber = m.order === "0" ? "" : m.order // "0" and blank both mean the only sense
+    // Oldest first, as on the entry page; undated quotations last.
+    const quotations = m.citations
+      .map((c) => c.citation)
+      .filter((q) => q != null)
+      .map((q) => ({ q, year: citationYear(q) }))
+      .sort(
+        (a, b) => (a.year ?? Infinity) - (b.year ?? Infinity) || a.q.id - b.q.id
+      )
+    const years = quotations.map((x) => x.year).filter((y) => y != null)
+    for (const { q } of quotations)
+      quotationRows.push([
+        q.id,
+        m.id,
+        e.id,
+        e.headword,
+        meaningNumber,
+        q.yearcomp || q.yearpub,
+        q.citation,
+        q.author,
+        q.editor,
+        q.title,
+        q.place,
+        q.publisher,
+        q.page,
+        q.perio_date,
+        q.vol_iss,
+        q.yearpub,
+        q.yearcomp,
+        q.url,
+        q.media,
+        q.broadcast,
+        q.evidence,
+      ])
     meaningRows.push([
       m.id,
       e.id,
       e.headword,
-      m.order === "0" ? "" : m.order, // "0" and blank both mean the only sense
+      meaningNumber,
       m.partofspeech,
       m.definition,
       m.usage,
@@ -148,7 +201,7 @@ for (const e of entries) {
       m.canadianism_type_comment,
       m.dagger,
       m.usageNotes.map((n) => clean(n.text)).join("\n\n"),
-      m.citations.length,
+      quotations.length,
       years.length ? Math.min(...years) : "",
     ])
   }
@@ -177,20 +230,49 @@ and that reproduction or distribution of dictionary content needs express
 consent from the editor-in-chief and, for the DCHP-1 content, Nelson and/or
 UBC.)
 
-TERMS OF USE AND CITATION: TO BE SUPPLIED BY THE EDITOR-IN-CHIEF BEFORE THIS
-EXPORT IS SENT TO ANYONE. Replace this paragraph with the approved wording
-(permitted use, redistribution, how to cite the dictionary).
+TERMS OF USE AND CITATION: AN UNDERTAKING TO SAFEGUARD THE DCHP-3 DATA AND
+DATABASE STRUCTURE FROM UNAUTHORIZED DATA SHARING, COPYING OR MISUSE
+
+I understand that the material included in the DCHP-3 is under copyright and
+will be used only for academic study. I agree to use my access to the DCHP-3
+data and database structure only for the purpose of the scholarly,
+non-profit, study of language. I will use the data only for a single
+research project on LLMs and Canadian English.
+
+I agree not to share the data and database structure with others. I agree
+not to copy materials from the DCHP-3 to other data carriers, with the sole
+exception of providing examples for scholarly purposes. In copying
+citations, I will strictly adhere to the usual copyright restrictions that
+prevent excessive use. I agree to exercise due caution to prevent others
+from copying or misusing DCHP-3.
+
+I acknowledge that DCHP-3 is work in progress and the basis for forthcoming
+publications and I agree not to give out information (for example headwords,
+citations, dates of citations and so forth) to other parties, especially,
+commercial publishers.
+
+I will acknowledge access to the DCHP-3 wherever possible, especially in
+publications and presentations. I will use the following format, or one
+comparable to it:
+
+Dollinger, Stefan and Margery Fee (eds). 2025. DCHP-3: The Dictionary of
+Canadianisms on Historical Principles, Third Edition. Vancouver, BC:
+University of British Columbia, www.dchp.ca/dchp3. DOI:
+https://doi.org/10.17613/hr345-77f43 (Published 15 May 2025).
+
+Upon completion of my project, I agree to provide a copy of my thesis to the
+DCHP-3 team. I also agree to present my findings in a virtual talk for the
+Canadian Word Centre.
 
 ## What is included
 
-Every published entry (${entries.length.toLocaleString(
-  "en-CA"
-)}) and its meanings
+Every published entry (${entries.length.toLocaleString("en-CA")}), its meanings
 (${meaningRows.length.toLocaleString(
   "en-CA"
-)}). Quotations are not included because the
-quoted sources have their own copyright; each meaning carries a quotation
-count and the year of its earliest quotation instead.
+)}) and their quotations (${quotationRows.length.toLocaleString(
+  "en-CA"
+)} rows). The quoted
+sources have their own copyright; see the terms above on copying citations.
 
 Entries by edition of first publication:
 
@@ -200,7 +282,7 @@ ${Object.entries(byEdition)
   .join("\n")}
 
 Editorial text keeps its inline HTML (\`<i>\`, \`<sub>\`, \`<br>\`, links) because
-the italics are meaningful (cited forms, foreign words). Both files are UTF-8
+the italics are meaningful (cited forms, foreign words). The three files are UTF-8
 CSV with a header row, comma separated, fields quoted where needed, CRLF line
 ends; multi-line fields are quoted.
 
@@ -225,7 +307,7 @@ ends; multi-line fields are quoted.
 
 | column | meaning |
 | --- | --- |
-| meaning_id | Database id |
+| meaning_id | Database id; joins to quotations.csv |
 | entry_id | Joins to entries.csv |
 | headword | Repeated from the entry for convenience |
 | meaning_number | Sense number as displayed, e.g. 1, 2a, 2b; blank when the entry has a single sense |
@@ -236,8 +318,39 @@ ends; multi-line fields are quoted.
 | canadianism_type_comment | The "Word Story": the editors' rationale for the type |
 | non_canadian_meaning | 1 if this sense is marked Non-Canadian |
 | usage_notes | Longer usage notes, separated by a blank line when there are several |
-| quotation_count | Number of quotations attached to the sense |
+| quotation_count | Number of rows in quotations.csv for this sense |
 | earliest_quotation_year | Year of the earliest attached quotation (composition year where known, otherwise publication year); blank if none is dated |
+
+## quotations.csv
+
+One row for each quotation of each meaning, oldest first within a meaning.
+A quotation that illustrates more than one meaning has one row for each, with
+the same quotation_id. The source columns are those the entry page shows;
+most are blank for any one quotation.
+
+| column | meaning |
+| --- | --- |
+| quotation_id | Database id |
+| meaning_id | Joins to meanings.csv |
+| entry_id | Joins to entries.csv |
+| headword | Repeated from the entry for convenience |
+| meaning_number | Repeated from the meaning for convenience |
+| year | The date shown beside the quotation: year_composed where there is one, otherwise year_published; text as written by the editors, e.g. 1902, c1902, 1963-64, n.d. |
+| quotation | The quotation text |
+| author | Author of the source |
+| editor | Editor of the source |
+| title | Title of the book, newspaper, periodical or website |
+| place | Place of publication |
+| publisher | Publisher |
+| page | Page, or page/column for newspapers |
+| periodical_date | Date of the newspaper or periodical issue |
+| volume_issue | Volume and issue |
+| year_published | Year of publication |
+| year_composed | Year the text was written, where it differs from the year of publication |
+| url | Address of an online copy or scan of the source |
+| media | Medium, for broadcast and other non-print sources |
+| broadcast | Broadcast details |
+| evidence | Kind of evidence, for non-print sources |
 
 The typology is explained in the DCHP-2 introduction,
 https://dchp.arts.ubc.ca/dchp2/how-to-use, and in DCHP-3's How to use page.
@@ -248,9 +361,13 @@ https://dchp.arts.ubc.ca/dchp2/how-to-use, and in DCHP-3's How to use page.
 mkdirSync(outDir, { recursive: true })
 writeFileSync(join(outDir, "entries.csv"), csv(entryHeader, entryRows))
 writeFileSync(join(outDir, "meanings.csv"), csv(meaningHeader, meaningRows))
+writeFileSync(
+  join(outDir, "quotations.csv"),
+  csv(quotationHeader, quotationRows)
+)
 writeFileSync(join(outDir, "README.md"), readme)
 console.log(
-  `Wrote ${entryRows.length} entries and ${meaningRows.length} meanings to ${outDir}`
+  `Wrote ${entryRows.length} entries, ${meaningRows.length} meanings and ${quotationRows.length} quotation rows to ${outDir}`
 )
 
 await prisma.$disconnect()
